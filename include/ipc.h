@@ -1,0 +1,61 @@
+
+#ifndef IPC_H
+#define IPC_H
+
+#include "common.h"
+#include "config.h"
+
+// Semaphore identifiers
+typedef enum {
+    SEM_STATE,
+    SEM_FILE,
+    SEM_COUNT
+} SemaphoreIndex;
+
+// IPC resource information
+typedef struct {
+
+    int shm_id;
+    int msg_id;
+    int sem_id;
+
+    size_t shm_size;
+
+    SharedState *shared;
+
+} IPCResources;
+
+// Initialize all IPC resources
+int ipc_init(const Config *config,
+             size_t family_capacity,
+             IPCResources *ipc);
+
+// Remove all IPC resources
+void ipc_cleanup(IPCResources *ipc);
+
+// Detach shared memory in a child process
+void ipc_detach(IPCResources *ipc);
+
+// Semaphore operations
+int sem_lock(const IPCResources *ipc,
+             SemaphoreIndex index);
+
+int sem_unlock(const IPCResources *ipc,
+               SemaphoreIndex index);
+
+// Access shared memory arrays
+Family *ipc_get_families(const IPCResources *ipc);
+
+Baby *ipc_get_babies(const IPCResources *ipc,
+                    size_t family_slot);
+
+// Message queue operations
+int ipc_send_request(const IPCResources *ipc,
+                     const RegistrationRequest *request,
+                     int flags);
+
+int ipc_receive_request(const IPCResources *ipc,
+                        RegistrationRequest *request,
+                        int flags);
+
+#endif

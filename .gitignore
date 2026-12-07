@@ -14,3 +14,7 @@ output/*
 # Temporary files
 *.tmp
 *~
+
+# Test executables
+/test_ipc
+/test_concurrency
