@@ -1,9 +1,10 @@
+
 # Civil Status Department Simulation
 
 # Registration counters
 NUM_COUNTERS=5
 
-# Arrival generation
+# Arrival generation mode
 ARRIVAL_MODE=poisson
 
 # Poisson mode (families per minute)
@@ -13,7 +14,13 @@ ARRIVAL_RATE=30
 ARRIVAL_MIN=1
 ARRIVAL_MAX=5
 
-# Babies per family
+# Baby count generation mode
+BIRTHS_MODE=weighted
+
+# Probability weights for 1, 2, 3, ... babies
+BIRTHS_WEIGHTS=90,8,1.5,0.5
+
+# Alternative range mode
 MIN_BABIES=1
 MAX_BABIES=4
 
@@ -45,3 +52,4 @@ HOSPITALS_FILE=data/hospital.txt
 
 # Output file
 OUTPUT_FILE=output/newly born.txt
+

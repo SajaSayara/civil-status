@@ -2,11 +2,19 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+#include <stddef.h>
+
 // Supported arrival generation modes
 typedef enum {
     ARRIVAL_POISSON,
     ARRIVAL_UNIFORM
 } ArrivalMode;
+
+// Supported baby count generation modes
+typedef enum {
+    BIRTHS_WEIGHTED,
+    BIRTHS_RANGE
+} BirthsMode;
 
 // Simulation configuration
 typedef struct {
@@ -20,7 +28,14 @@ typedef struct {
     double arrival_min;
     double arrival_max;
 
-    // Babies per family
+    // Baby count generation
+    BirthsMode births_mode;
+
+    // Dynamic probability distribution
+    double *births_weights;
+    size_t births_weights_count;
+
+    // Alternative range mode
     int min_babies;
     int max_babies;
 
