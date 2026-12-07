@@ -9,6 +9,7 @@
 typedef enum {
     SEM_STATE,
     SEM_FILE,
+    SEM_FREE_SLOTS,
     SEM_COUNT
 } SemaphoreIndex;
 
@@ -24,6 +25,8 @@ typedef struct {
     SharedState *shared;
 
 } IPCResources;
+
+int calculate_family_capacity(const Config *config, size_t *capacity);
 
 // Initialize all IPC resources
 int ipc_init(const Config *config,

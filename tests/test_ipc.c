@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <sys/sem.h>
 
 #include "config.h"
 #include "common.h"
@@ -24,8 +25,14 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
 
     // Temporary capacity for IPC testing
-    size_t family_capacity =
-        (size_t)config.num_counters + 1;
+    size_t family_capacity;
+
+    if (calculate_family_capacity(
+            &config, &family_capacity) != 0) {
+
+        free_config(&config);
+        return EXIT_FAILURE;
+    }
 
     // Initialize IPC resources
     if (ipc_init(&config, family_capacity, &ipc) != 0) {
@@ -50,6 +57,17 @@ int main(int argc, char *argv[])
 
     printf("Max babies per family: %zu\n",
            ipc.shared->max_babies_per_family);
+
+    int slots = semctl(ipc.sem_id,
+                       SEM_FREE_SLOTS, GETVAL);
+
+    printf("Free slots semaphore: %d\n", slots);
+
+    if (slots < 0 || (size_t)slots != family_capacity) {
+        ipc_cleanup(&ipc);
+        free_config(&config);
+        return EXIT_FAILURE;
+    }
 
     fflush(stdout);
 

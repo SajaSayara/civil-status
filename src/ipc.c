@@ -6,6 +6,7 @@
 #include <string.h>
 #include <errno.h>
 #include <stdint.h>
+#include <math.h>
 
 #include <sys/ipc.h>
 #include <sys/shm.h>
@@ -172,7 +173,8 @@ int ipc_init(const Config *config,
     ipc->shared = NULL;
 
     if (validate_config(config) != 0 ||
-        family_capacity == 0)
+        family_capacity == 0 ||
+        family_capacity > 32767)
         return -1;
 
     size_t families_offset;
@@ -248,6 +250,9 @@ int ipc_init(const Config *config,
 
     for (int i = 0; i < SEM_COUNT; i++)
         values[i] = 1;
+
+    values[SEM_FREE_SLOTS] =
+        (unsigned short)family_capacity;
 
     union semun arg;
 
@@ -336,7 +341,8 @@ static int semaphore_operation(
 
     op.sem_num = (unsigned short)index;
     op.sem_op = operation;
-    op.sem_flg = SEM_UNDO;
+    op.sem_flg =
+        (index == SEM_FREE_SLOTS) ? 0 : SEM_UNDO;
 
     int result;
 
@@ -475,4 +481,61 @@ void ipc_cleanup(IPCResources *ipc)
     }
 
     ipc->shm_size = 0;
+}
+
+// Calculate family capacity from runtime configuration
+int calculate_family_capacity(const Config *config,
+                              size_t *capacity)
+{
+    if (config == NULL || capacity == NULL ||
+        validate_config(config) != 0)
+        return -1;
+
+    double result;
+
+    if (config->capacity_mode == CAPACITY_FIXED) {
+
+        result = config->family_capacity;
+
+    } else {
+
+        double lambda;
+
+        if (config->arrival_mode == ARRIVAL_POISSON) {
+
+            lambda = config->arrival_rate / 60.0;
+
+        } else {
+
+            lambda = 2.0 /
+                (config->arrival_min +
+                 config->arrival_max);
+        }
+
+        double mu =
+            lambda * config->max_waiting_time;
+
+        result = config->num_counters +
+                 ceil(mu +
+                 config->capacity_safety_factor *
+                 sqrt(mu)) +
+                 config->capacity_extra;
+    }
+
+    // Linux System V semaphore maximum value
+    const int semaphore_max = 32767;
+
+    if (!isfinite(result) ||
+        result < 1 ||
+        result > semaphore_max) {
+
+        fprintf(stderr,
+                "Family capacity exceeds supported limits.\n");
+
+        return -1;
+    }
+
+    *capacity = (size_t)result;
+
+    return 0;
 }

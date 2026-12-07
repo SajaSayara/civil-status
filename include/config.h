@@ -16,11 +16,23 @@ typedef enum {
     BIRTHS_RANGE
 } BirthsMode;
 
+// Family capacity modes
+typedef enum {
+    CAPACITY_AUTO,
+    CAPACITY_FIXED
+} CapacityMode;
+
 // Simulation configuration
 typedef struct {
 
     // Registration counters
     int num_counters;
+
+    // Family capacity configuration
+    CapacityMode capacity_mode;
+    double capacity_safety_factor;
+    int capacity_extra;
+    int family_capacity;
 
     // Arrival generation
     ArrivalMode arrival_mode;

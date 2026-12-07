@@ -53,3 +53,13 @@ HOSPITALS_FILE=data/hospital.txt
 # Output file
 OUTPUT_FILE=output/newly born.txt
 
+
+# Family capacity management
+CAPACITY_MODE=auto
+
+# Automatic capacity calculation
+CAPACITY_SAFETY_FACTOR=4
+CAPACITY_EXTRA=5
+
+# Alternative fixed capacity
+FAMILY_CAPACITY=100

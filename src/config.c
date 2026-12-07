@@ -17,7 +17,8 @@ typedef enum {
     TYPE_STRING,
     TYPE_ARRIVAL_MODE,
     TYPE_BIRTHS_MODE,
-    TYPE_WEIGHTS
+    TYPE_WEIGHTS,
+    TYPE_CAPACITY_MODE
 } FieldType;
 
 typedef struct {
@@ -32,6 +33,11 @@ typedef struct {
 static const ConfigField fields[] = {
 
     FIELD("NUM_COUNTERS", TYPE_INT, num_counters),
+
+    FIELD("CAPACITY_MODE", TYPE_CAPACITY_MODE, capacity_mode),
+    FIELD("CAPACITY_SAFETY_FACTOR", TYPE_DOUBLE, capacity_safety_factor),
+    FIELD("CAPACITY_EXTRA", TYPE_INT, capacity_extra),
+    FIELD("FAMILY_CAPACITY", TYPE_INT, family_capacity),
 
     FIELD("ARRIVAL_MODE", TYPE_ARRIVAL_MODE, arrival_mode),
     FIELD("ARRIVAL_RATE", TYPE_DOUBLE, arrival_rate),
@@ -280,6 +286,20 @@ static int assign_value(Config *config,
 
             return -1;
 
+        case TYPE_CAPACITY_MODE:
+
+            if (strcmp(value, "auto") == 0) {
+                *(CapacityMode *)target = CAPACITY_AUTO;
+                return 0;
+            }
+
+            if (strcmp(value, "fixed") == 0) {
+                *(CapacityMode *)target = CAPACITY_FIXED;
+                return 0;
+            }
+
+            return -1;
+
         case TYPE_WEIGHTS:
 
             return parse_weights(value, config);
@@ -299,6 +319,29 @@ int validate_config(const Config *c)
 
         fprintf(stderr, "Invalid number of counters.\n");
 
+        return -1;
+    }
+
+    // Validate capacity configuration
+    if (c->capacity_mode == CAPACITY_AUTO) {
+
+        if (!isfinite(c->capacity_safety_factor) ||
+            c->capacity_safety_factor < 0 ||
+            c->capacity_extra < 0) {
+
+            fprintf(stderr, "Invalid automatic capacity settings.\n");
+            return -1;
+        }
+
+    } else if (c->capacity_mode == CAPACITY_FIXED) {
+
+        if (c->family_capacity <= 0) {
+
+            fprintf(stderr, "Invalid fixed family capacity.\n");
+            return -1;
+        }
+
+    } else {
         return -1;
     }
 
@@ -448,6 +491,15 @@ int validate_config(const Config *c)
 // Determine whether a configuration key is required
 static int is_required(const Config *config, const char *key)
 {
+    if (config->capacity_mode == CAPACITY_AUTO &&
+        strcmp(key, "FAMILY_CAPACITY") == 0)
+        return 0;
+
+    if (config->capacity_mode == CAPACITY_FIXED &&
+        (strcmp(key, "CAPACITY_SAFETY_FACTOR") == 0 ||
+         strcmp(key, "CAPACITY_EXTRA") == 0))
+        return 0;
+
     if (config->arrival_mode == ARRIVAL_POISSON &&
         (strcmp(key, "ARRIVAL_MIN") == 0 ||
          strcmp(key, "ARRIVAL_MAX") == 0))
@@ -657,6 +709,14 @@ void print_config(const Config *config)
                        config->births_mode ==
                        BIRTHS_WEIGHTED ?
                        "weighted" : "range");
+
+                break;
+
+            case TYPE_CAPACITY_MODE:
+
+                printf("%s",
+                       config->capacity_mode == CAPACITY_AUTO ?
+                       "auto" : "fixed");
 
                 break;
 
