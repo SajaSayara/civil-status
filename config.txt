@@ -1,0 +1,47 @@
+# Civil Status Department Simulation
+
+# Registration counters
+NUM_COUNTERS=5
+
+# Arrival generation
+ARRIVAL_MODE=poisson
+
+# Poisson mode (families per minute)
+ARRIVAL_RATE=30
+
+# Uniform mode (seconds)
+ARRIVAL_MIN=1
+ARRIVAL_MAX=5
+
+# Babies per family
+MIN_BABIES=1
+MAX_BABIES=4
+
+# Maximum waiting time (seconds)
+MAX_WAITING_TIME=20
+
+# Service time per baby (seconds)
+SERVICE_MIN=2
+SERVICE_MAX=5
+
+# Employee rest time (seconds)
+REST_MIN=1
+REST_MAX=4
+
+# Termination conditions
+MAX_SIMULATION_TIME=120
+MAX_REGISTERED_BABIES=100
+MAX_UNHAPPY_FAMILIES=15
+MAX_BABIES_PER_COUNTER=40
+
+# Birth year range
+MIN_BIRTH_YEAR=2026
+MAX_BIRTH_YEAR=2030
+
+# Input files
+FIRST_NAMES_FILE=data/first name.txt
+LAST_NAMES_FILE=data/last name.txt
+HOSPITALS_FILE=data/hospital.txt
+
+# Output file
+OUTPUT_FILE=output/newly born.txt

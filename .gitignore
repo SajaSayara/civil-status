@@ -1,0 +1,16 @@
+# Compilation files
+*.o
+*.out
+civil_status
+build/
+
+# Simulation output
+output/*
+*.log
+
+# IDE files
+.vscode/
+
+# Temporary files
+*.tmp
+*~
