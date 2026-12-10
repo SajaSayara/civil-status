@@ -26,3 +26,5 @@ output/*
 /test_messages
 
 /test_data
+
+/test_supervisor
