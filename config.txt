@@ -46,8 +46,8 @@ MIN_BIRTH_YEAR=2026
 MAX_BIRTH_YEAR=2030
 
 # Input files
-FIRST_NAMES_FILE=data/first name.txt
-LAST_NAMES_FILE=data/last name.txt
+FIRST_NAMES_FILE=data/first_name.txt
+LAST_NAMES_FILE=data/last_name.txt
 HOSPITALS_FILE=data/hospital.txt
 
 # Output file
