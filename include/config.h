@@ -30,6 +30,7 @@ typedef struct {
 
     // Supervisor and IPC timing
     int supervisor_poll_ms;
+    int shutdown_grace_ms;
     int ipc_wait_timeout_ms;
     int message_retry_delay_ms;
     int message_send_timeout_ms;

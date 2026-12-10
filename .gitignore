@@ -31,3 +31,5 @@ output/*
 
 /test_process
 /test_child_failure
+
+/civil_status_test

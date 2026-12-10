@@ -35,6 +35,7 @@ static const ConfigField fields[] = {
     FIELD("NUM_COUNTERS", TYPE_INT, num_counters),
 
     FIELD("SUPERVISOR_POLL_MS", TYPE_INT, supervisor_poll_ms),
+    FIELD("SHUTDOWN_GRACE_MS", TYPE_INT, shutdown_grace_ms),
     FIELD("IPC_WAIT_TIMEOUT_MS", TYPE_INT, ipc_wait_timeout_ms),
     FIELD("MESSAGE_RETRY_DELAY_MS", TYPE_INT, message_retry_delay_ms),
     FIELD("MESSAGE_SEND_TIMEOUT_MS", TYPE_INT, message_send_timeout_ms),
@@ -328,7 +329,8 @@ int validate_config(const Config *c)
     }
 
     // Validate IPC timing parameters
-    if (c->supervisor_poll_ms <= 0 ||
+    if (c->shutdown_grace_ms <= 0 ||
+        c->supervisor_poll_ms <= 0 ||
         c->ipc_wait_timeout_ms <= 0 ||
         c->message_retry_delay_ms <= 0 ||
         c->message_send_timeout_ms <= 0 ||
