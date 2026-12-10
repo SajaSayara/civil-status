@@ -24,3 +24,5 @@ output/*
 /test_shutdown
 
 /test_messages
+
+/test_data

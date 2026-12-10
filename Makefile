@@ -7,7 +7,7 @@ LDLIBS = -lm
 
 TARGET = civil_status
 
-SOURCES = src/main.c src/config.c src/ipc.c
+SOURCES = src/main.c src/config.c src/ipc.c src/data.c
 
 OBJECTS = $(SOURCES:.c=.o)
 
