@@ -21,6 +21,7 @@ typedef struct {
     int sem_id;
 
     size_t shm_size;
+    int wait_timeout_ms;
 
     SharedState *shared;
 

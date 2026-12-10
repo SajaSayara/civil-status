@@ -34,6 +34,11 @@ static const ConfigField fields[] = {
 
     FIELD("NUM_COUNTERS", TYPE_INT, num_counters),
 
+    FIELD("SUPERVISOR_POLL_MS", TYPE_INT, supervisor_poll_ms),
+    FIELD("IPC_WAIT_TIMEOUT_MS", TYPE_INT, ipc_wait_timeout_ms),
+    FIELD("MESSAGE_RETRY_DELAY_MS", TYPE_INT, message_retry_delay_ms),
+    FIELD("MESSAGE_SEND_TIMEOUT_MS", TYPE_INT, message_send_timeout_ms),
+
     FIELD("CAPACITY_MODE", TYPE_CAPACITY_MODE, capacity_mode),
     FIELD("CAPACITY_SAFETY_FACTOR", TYPE_DOUBLE, capacity_safety_factor),
     FIELD("CAPACITY_EXTRA", TYPE_INT, capacity_extra),
@@ -319,6 +324,18 @@ int validate_config(const Config *c)
 
         fprintf(stderr, "Invalid number of counters.\n");
 
+        return -1;
+    }
+
+    // Validate IPC timing parameters
+    if (c->supervisor_poll_ms <= 0 ||
+        c->ipc_wait_timeout_ms <= 0 ||
+        c->message_retry_delay_ms <= 0 ||
+        c->message_send_timeout_ms <= 0 ||
+        c->message_retry_delay_ms >
+            c->message_send_timeout_ms) {
+
+        fprintf(stderr, "Invalid IPC timing configuration.\n");
         return -1;
     }
 

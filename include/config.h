@@ -28,6 +28,12 @@ typedef struct {
     // Registration counters
     int num_counters;
 
+    // Supervisor and IPC timing
+    int supervisor_poll_ms;
+    int ipc_wait_timeout_ms;
+    int message_retry_delay_ms;
+    int message_send_timeout_ms;
+
     // Family capacity configuration
     CapacityMode capacity_mode;
     double capacity_safety_factor;

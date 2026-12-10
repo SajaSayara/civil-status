@@ -1,3 +1,5 @@
+#define _GNU_SOURCE
+
 
 #include "ipc.h"
 
@@ -219,6 +221,7 @@ int ipc_init(const Config *config,
     }
 
     ipc->shared = address;
+    ipc->wait_timeout_ms = config->ipc_wait_timeout_ms;
 
     memset(ipc->shared, 0, ipc->shm_size);
 
@@ -548,6 +551,48 @@ static double elapsed_seconds(struct timespec start,
            (end.tv_nsec - start.tv_nsec) / 1e9;
 }
 
+
+// Wait for a free slot with periodic shutdown checks
+static int wait_for_free_slot(const IPCResources *ipc)
+{
+    struct sembuf op = {
+        .sem_num = SEM_FREE_SLOTS,
+        .sem_op = -1,
+        .sem_flg = 0
+    };
+
+    while (1) {
+
+        if (sem_lock(ipc, SEM_STATE) != 0)
+            return -1;
+
+        int running = ipc->shared->running;
+
+        if (sem_unlock(ipc, SEM_STATE) != 0)
+            return -1;
+
+        if (!running) {
+            errno = ECANCELED;
+            return -1;
+        }
+
+        struct timespec timeout = {
+            .tv_sec = ipc->wait_timeout_ms / 1000,
+            .tv_nsec =
+                (ipc->wait_timeout_ms % 1000) * 1000000L
+        };
+
+        if (semtimedop(ipc->sem_id,
+                       &op, 1, &timeout) == 0)
+            return 0;
+
+        if (errno == EAGAIN || errno == EINTR)
+            continue;
+
+        return -1;
+    }
+}
+
 // Reserve a free family slot
 int ipc_reserve_family(const IPCResources *ipc,
                        size_t *slot,
@@ -578,7 +623,7 @@ int ipc_reserve_family(const IPCResources *ipc,
             return -1;
 
         // Wait for an available slot
-        if (sem_lock(ipc, SEM_FREE_SLOTS) != 0)
+        if (wait_for_free_slot(ipc) != 0)
             return -1;
     }
 

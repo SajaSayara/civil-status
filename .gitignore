@@ -20,3 +20,5 @@ output/*
 /test_concurrency
 
 /test_family
+
+/test_shutdown
