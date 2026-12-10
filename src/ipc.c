@@ -222,6 +222,8 @@ int ipc_init(const Config *config,
 
     ipc->shared = address;
     ipc->wait_timeout_ms = config->ipc_wait_timeout_ms;
+    ipc->message_retry_delay_ms = config->message_retry_delay_ms;
+    ipc->message_send_timeout_ms = config->message_send_timeout_ms;
 
     memset(ipc->shared, 0, ipc->shm_size);
 
@@ -1014,4 +1016,197 @@ int ipc_expire_waiting_families(
         return -1;
 
     return expired;
+}
+
+// Read the simulation running flag safely
+static int simulation_running(const IPCResources *ipc)
+{
+    if (sem_lock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    int running = ipc->shared->running;
+
+    if (sem_unlock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    return running;
+}
+
+// Configurable retry delay
+static void message_retry_sleep(int milliseconds)
+{
+    struct timespec delay = {
+        .tv_sec = milliseconds / 1000,
+        .tv_nsec = (milliseconds % 1000) * 1000000L
+    };
+
+    nanosleep(&delay, NULL);
+}
+
+// Recover a waiting family after a failed send
+static int cancel_failed_request(
+    const IPCResources *ipc,
+    const RegistrationRequest *request)
+{
+    if (sem_lock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    SharedState *shared = ipc->shared;
+
+    Family *family =
+        &ipc_get_families(ipc)[request->family_slot];
+
+    int result = 0;
+
+    if (family->ticket == request->ticket &&
+        family->state == FAMILY_WAITING) {
+
+        family->state = FAMILY_REJECTED;
+
+        if (release_family_locked(
+                ipc,
+                request->family_slot,
+                request->ticket) == 0) {
+
+            shared->waiting_families--;
+
+            if (shared->running)
+                shared->failed_requests++;
+            else
+                shared->cancelled_requests++;
+
+        } else {
+
+            family->state = FAMILY_WAITING;
+            result = -1;
+        }
+    }
+
+    if (sem_unlock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    return result;
+}
+
+
+// Send a request with bounded retries
+int ipc_send_request_safe(
+    const IPCResources *ipc,
+    const RegistrationRequest *request)
+{
+    if (!ipc || !ipc->shared || !request ||
+        request->family_slot >=
+            ipc->shared->family_capacity) {
+
+        errno = EINVAL;
+        return -1;
+    }
+
+    struct timespec start, now;
+
+    int error_code = 0;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
+        error_code = errno;
+        goto failed;
+    }
+
+    while (1) {
+
+        if (sem_lock(ipc, SEM_STATE) != 0) {
+            error_code = errno;
+            goto failed;
+        }
+
+        Family *family =
+            &ipc_get_families(ipc)[request->family_slot];
+
+        int running = ipc->shared->running;
+
+        int valid =
+            family->ticket == request->ticket &&
+            family->state == FAMILY_WAITING;
+
+        if (sem_unlock(ipc, SEM_STATE) != 0)
+            return -1;
+
+        if (!running || !valid) {
+            error_code = ECANCELED;
+            goto failed;
+        }
+
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+            error_code = errno;
+            goto failed;
+        }
+
+        double elapsed_ms =
+            elapsed_seconds(start, now) * 1000.0;
+
+        if (elapsed_ms >= ipc->message_send_timeout_ms) {
+            error_code = ETIMEDOUT;
+            goto failed;
+        }
+
+        if (ipc_send_request(
+                ipc, request, IPC_NOWAIT) == 0)
+            return 0;
+
+        error_code = errno;
+
+        if (error_code != EAGAIN &&
+            error_code != EINTR)
+            goto failed;
+
+        message_retry_sleep(
+            ipc->message_retry_delay_ms
+        );
+    }
+
+failed:
+
+    if (cancel_failed_request(ipc, request) != 0)
+        return -1;
+
+    errno = error_code;
+
+    return -1;
+}
+
+
+// Receive requests without indefinite blocking
+int ipc_receive_request_safe(
+    const IPCResources *ipc,
+    RegistrationRequest *request)
+{
+    if (!ipc || !ipc->shared || !request) {
+
+        errno = EINVAL;
+        return -1;
+    }
+
+    while (1) {
+
+        int running = simulation_running(ipc);
+
+        if (running < 0)
+            return -1;
+
+        if (!running) {
+
+            errno = ECANCELED;
+            return -1;
+        }
+
+        if (ipc_receive_request(
+                ipc, request, IPC_NOWAIT) == 0)
+            return 0;
+
+        if (errno != ENOMSG && errno != EINTR)
+            return -1;
+
+        message_retry_sleep(
+            ipc->message_retry_delay_ms
+        );
+    }
 }

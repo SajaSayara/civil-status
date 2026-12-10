@@ -22,6 +22,8 @@ typedef struct {
 
     size_t shm_size;
     int wait_timeout_ms;
+    int message_retry_delay_ms;
+    int message_send_timeout_ms;
 
     SharedState *shared;
 
@@ -92,4 +94,16 @@ int ipc_release_family(
 
 int ipc_check_invariants(const IPCResources *ipc);
 int ipc_expire_waiting_families(const IPCResources *ipc, int max_waiting_time);
+
+// Shutdown-aware message operations
+int ipc_send_request_safe(
+    const IPCResources *ipc,
+    const RegistrationRequest *request
+);
+
+int ipc_receive_request_safe(
+    const IPCResources *ipc,
+    RegistrationRequest *request
+);
+
 #endif

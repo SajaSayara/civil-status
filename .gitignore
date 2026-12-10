@@ -22,3 +22,5 @@ output/*
 /test_family
 
 /test_shutdown
+
+/test_messages

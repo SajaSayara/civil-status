@@ -119,6 +119,8 @@ typedef struct {
 
     uint64_t total_arrived_families;
     uint64_t capacity_stalls;
+    uint64_t failed_requests;
+    uint64_t cancelled_requests;
     uint64_t waiting_families;
 
     uint64_t registered_babies;
