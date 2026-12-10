@@ -28,3 +28,6 @@ output/*
 /test_data
 
 /test_supervisor
+
+/test_process
+/test_child_failure
