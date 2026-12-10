@@ -18,6 +18,7 @@ typedef enum {
 // Family states
 typedef enum {
     FAMILY_FREE,
+    FAMILY_RESERVED,
     FAMILY_WAITING,
     FAMILY_IN_SERVICE,
     FAMILY_REGISTERED,

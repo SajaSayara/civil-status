@@ -61,4 +61,34 @@ int ipc_receive_request(const IPCResources *ipc,
                         RegistrationRequest *request,
                         int flags);
 
+
+// Family slot management
+
+int ipc_reserve_family(
+    const IPCResources *ipc,
+    size_t *slot,
+    uint64_t *ticket
+);
+
+int ipc_publish_family(
+    const IPCResources *ipc,
+    size_t slot,
+    uint64_t ticket
+);
+
+int ipc_claim_family(
+    const IPCResources *ipc,
+    const RegistrationRequest *request,
+    int counter_index,
+    int max_waiting_time
+);
+
+int ipc_release_family(
+    const IPCResources *ipc,
+    size_t slot,
+    uint64_t ticket
+);
+
+int ipc_check_invariants(const IPCResources *ipc);
+int ipc_expire_waiting_families(const IPCResources *ipc, int max_waiting_time);
 #endif

@@ -18,3 +18,5 @@ output/*
 # Test executables
 /test_ipc
 /test_concurrency
+
+/test_family

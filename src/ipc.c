@@ -539,3 +539,434 @@ int calculate_family_capacity(const Config *config,
 
     return 0;
 }
+
+// Calculate elapsed time in seconds
+static double elapsed_seconds(struct timespec start,
+                              struct timespec end)
+{
+    return (double)(end.tv_sec - start.tv_sec) +
+           (end.tv_nsec - start.tv_nsec) / 1e9;
+}
+
+// Reserve a free family slot
+int ipc_reserve_family(const IPCResources *ipc,
+                       size_t *slot,
+                       uint64_t *ticket)
+{
+    if (!ipc || !ipc->shared || !slot || !ticket)
+        return -1;
+
+    struct sembuf op = {
+        .sem_num = SEM_FREE_SLOTS,
+        .sem_op = -1,
+        .sem_flg = IPC_NOWAIT
+    };
+
+    // Try to reserve a slot immediately
+    if (semop(ipc->sem_id, &op, 1) == -1) {
+
+        if (errno != EAGAIN)
+            return -1;
+
+        // Record a capacity stall
+        if (sem_lock(ipc, SEM_STATE) != 0)
+            return -1;
+
+        ipc->shared->capacity_stalls++;
+
+        if (sem_unlock(ipc, SEM_STATE) != 0)
+            return -1;
+
+        // Wait for an available slot
+        if (sem_lock(ipc, SEM_FREE_SLOTS) != 0)
+            return -1;
+    }
+
+    if (sem_lock(ipc, SEM_STATE) != 0) {
+        sem_unlock(ipc, SEM_FREE_SLOTS);
+        return -1;
+    }
+
+    SharedState *shared = ipc->shared;
+    Family *families = ipc_get_families(ipc);
+
+    if (!shared->running ||
+        shared->next_ticket == UINT64_MAX)
+        goto reserve_error;
+
+    for (size_t i = 0; i < shared->family_capacity; i++) {
+
+        if (families[i].state != FAMILY_FREE)
+            continue;
+
+        size_t offset = families[i].babies_offset;
+
+        memset(&families[i], 0, sizeof(Family));
+
+        families[i].babies_offset = offset;
+        families[i].state = FAMILY_RESERVED;
+        families[i].ticket = shared->next_ticket++;
+        families[i].assigned_counter = -1;
+
+        memset(ipc_get_babies(ipc, i), 0,
+               shared->max_babies_per_family *
+               sizeof(Baby));
+
+        *slot = i;
+        *ticket = families[i].ticket;
+
+        return sem_unlock(ipc, SEM_STATE);
+    }
+
+reserve_error:
+
+    sem_unlock(ipc, SEM_STATE);
+    sem_unlock(ipc, SEM_FREE_SLOTS);
+
+    return -1;
+}
+
+
+// Publish a completed family request
+int ipc_publish_family(const IPCResources *ipc,
+                       size_t slot,
+                       uint64_t ticket)
+{
+    if (!ipc || !ipc->shared ||
+        slot >= ipc->shared->family_capacity)
+        return -1;
+
+    if (sem_lock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    Family *family = &ipc_get_families(ipc)[slot];
+
+    int result = -1;
+
+    if (ipc->shared->running &&
+        family->ticket == ticket &&
+        family->state == FAMILY_RESERVED &&
+        family->num_babies > 0 &&
+        (size_t)family->num_babies <=
+            ipc->shared->max_babies_per_family) {
+
+        if (clock_gettime(CLOCK_MONOTONIC,
+                          &family->arrival_time) == 0) {
+
+            family->state = FAMILY_WAITING;
+
+            ipc->shared->total_arrived_families++;
+            ipc->shared->waiting_families++;
+
+            result = 0;
+        }
+    }
+
+    if (sem_unlock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    return result;
+}
+
+
+// Atomically claim a valid waiting family
+int ipc_claim_family(const IPCResources *ipc,
+                     const RegistrationRequest *request,
+                     int counter_index,
+                     int max_waiting_time)
+{
+    if (!ipc || !ipc->shared || !request ||
+        max_waiting_time <= 0 ||
+        counter_index < 0 ||
+        counter_index >= ipc->shared->num_counters ||
+        request->family_slot >=
+            ipc->shared->family_capacity)
+        return -1;
+
+    if (sem_lock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    SharedState *shared = ipc->shared;
+
+    Family *family =
+        &ipc_get_families(ipc)[request->family_slot];
+
+    Counter *counter =
+        &shared->counters[counter_index];
+
+    int result = 0;
+    int expired = 0;
+
+    // Reject stale or already claimed requests
+    if (!shared->running ||
+        family->ticket != request->ticket ||
+        family->state != FAMILY_WAITING)
+        goto claim_end;
+
+    struct timespec now;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+        result = -1;
+        goto claim_end;
+    }
+
+    double waited =
+        elapsed_seconds(family->arrival_time, now);
+
+    if (waited > max_waiting_time) {
+
+        family->state = FAMILY_UNHAPPY;
+
+        shared->waiting_families--;
+        shared->unhappy_families++;
+
+        expired = 1;
+
+        goto claim_end;
+    }
+
+    if (counter->state != COUNTER_IDLE) {
+        result = -1;
+        goto claim_end;
+    }
+
+    // Claim the family atomically
+    family->state = FAMILY_IN_SERVICE;
+    family->service_start = now;
+    family->assigned_counter = counter_index;
+
+    shared->waiting_families--;
+
+    counter->state = COUNTER_BUSY;
+    counter->current_ticket = family->ticket;
+
+    result = 1;
+
+claim_end:
+
+    if (sem_unlock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    if (expired) {
+
+        if (ipc_release_family(
+                ipc,
+                request->family_slot,
+                request->ticket) != 0)
+            return -1;
+    }
+
+    return result;
+}
+
+
+
+// Release a slot while SEM_STATE is already held
+static int release_family_locked(
+    const IPCResources *ipc,
+    size_t slot,
+    uint64_t ticket)
+{
+    Family *family = &ipc_get_families(ipc)[slot];
+
+    if (family->ticket != ticket ||
+        (family->state != FAMILY_REGISTERED &&
+         family->state != FAMILY_UNHAPPY &&
+         family->state != FAMILY_REJECTED &&
+         family->state != FAMILY_RESERVED))
+        return -1;
+
+    size_t offset = family->babies_offset;
+
+    if (sem_unlock(ipc, SEM_FREE_SLOTS) != 0)
+        return -1;
+
+    memset(family, 0, sizeof(Family));
+
+    family->babies_offset = offset;
+    family->assigned_counter = -1;
+    family->state = FAMILY_FREE;
+
+    return 0;
+}
+
+// Public family release function
+int ipc_release_family(const IPCResources *ipc,
+                       size_t slot,
+                       uint64_t ticket)
+{
+    if (!ipc || !ipc->shared ||
+        slot >= ipc->shared->family_capacity)
+        return -1;
+
+    if (sem_lock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    int result = release_family_locked(
+        ipc, slot, ticket
+    );
+
+    if (sem_unlock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    return result;
+}
+
+// Check shared state consistency.
+// Call only when slot allocation/release is quiescent.
+int ipc_check_invariants(const IPCResources *ipc)
+{
+    if (!ipc || !ipc->shared)
+        return -1;
+
+    if (sem_lock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    SharedState *shared = ipc->shared;
+    Family *families = ipc_get_families(ipc);
+
+    size_t free_slots = 0;
+    size_t waiting = 0;
+    size_t in_service = 0;
+    size_t busy_counters = 0;
+
+    uint64_t registered = 0;
+    int valid = 1;
+
+    for (size_t i = 0; i < shared->family_capacity; i++) {
+
+        Family *f = &families[i];
+
+        switch (f->state) {
+
+            case FAMILY_FREE:
+                free_slots++;
+                break;
+
+            case FAMILY_RESERVED:
+                break;
+
+            case FAMILY_WAITING:
+                waiting++;
+                break;
+
+            case FAMILY_IN_SERVICE:
+                in_service++;
+                break;
+
+            case FAMILY_REGISTERED:
+            case FAMILY_UNHAPPY:
+            case FAMILY_REJECTED:
+                break;
+
+            default:
+                valid = 0;
+        }
+
+        if (f->state != FAMILY_FREE && f->ticket == 0)
+            valid = 0;
+
+        if (f->state != FAMILY_FREE &&
+            f->state != FAMILY_RESERVED &&
+            (f->num_babies <= 0 ||
+             (size_t)f->num_babies >
+                 shared->max_babies_per_family))
+            valid = 0;
+    }
+
+    for (int i = 0; i < shared->num_counters; i++) {
+
+        Counter *c = &shared->counters[i];
+
+        registered += c->registered_babies;
+
+        if (c->state == COUNTER_BUSY)
+            busy_counters++;
+    }
+
+    int semaphore_value = semctl(
+        ipc->sem_id, SEM_FREE_SLOTS, GETVAL
+    );
+
+    if (semaphore_value < 0 ||
+        (size_t)semaphore_value != free_slots)
+        valid = 0;
+
+    if (waiting != shared->waiting_families)
+        valid = 0;
+
+    if (busy_counters != in_service)
+        valid = 0;
+
+    if (registered != shared->registered_babies)
+        valid = 0;
+
+    if (sem_unlock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    return valid ? 0 : -1;
+}
+
+// Expire families that exceeded their waiting limit
+int ipc_expire_waiting_families(
+    const IPCResources *ipc,
+    int max_waiting_time)
+{
+    if (!ipc || !ipc->shared ||
+        max_waiting_time <= 0)
+        return -1;
+
+    if (sem_lock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    SharedState *shared = ipc->shared;
+    Family *families = ipc_get_families(ipc);
+
+    struct timespec now;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+        sem_unlock(ipc, SEM_STATE);
+        return -1;
+    }
+
+    int expired = 0;
+
+    for (size_t i = 0;
+         i < shared->family_capacity;
+         i++) {
+
+        Family *family = &families[i];
+
+        if (family->state != FAMILY_WAITING)
+            continue;
+
+        double waited =
+            elapsed_seconds(family->arrival_time, now);
+
+        if (waited <= max_waiting_time)
+            continue;
+
+        uint64_t ticket = family->ticket;
+
+        family->state = FAMILY_UNHAPPY;
+
+        if (release_family_locked(
+                ipc, i, ticket) != 0) {
+
+            family->state = FAMILY_WAITING;
+
+            sem_unlock(ipc, SEM_STATE);
+            return -1;
+        }
+
+        shared->waiting_families--;
+        shared->unhappy_families++;
+
+        expired++;
+    }
+
+    if (sem_unlock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    return expired;
+}
