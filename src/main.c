@@ -215,7 +215,32 @@ cleanup:
                 config.shutdown_grace_ms) != 0)
             result = EXIT_FAILURE;
 
-        // No worker should access shared memory now
+        // Verify that every child process has been reaped
+        int all_reaped = 1;
+
+        for (size_t i = 0; i < manager.count; i++) {
+            if (manager.items[i].pid > 0)
+                all_reaped = 0;
+        }
+
+        if (!all_reaped) {
+            fprintf(stderr,
+                    "Unsafe cleanup: workers still present.\\n");
+
+            free_workers(&manager);
+            free_data(&data);
+            free_config(&config);
+
+            return EXIT_FAILURE;
+        }
+
+        // Finalize remaining family slots
+        if (ipc_finalize_families(&ipc) != 0) {
+            fprintf(stderr,
+                    "Family finalization failed.\\n");
+            result = EXIT_FAILURE;
+        }
+
         supervisor_print_summary(&ipc);
 
         if (ipc_check_invariants(&ipc) == 0) {

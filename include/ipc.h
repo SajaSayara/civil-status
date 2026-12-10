@@ -106,4 +106,5 @@ int ipc_receive_request_safe(
     RegistrationRequest *request
 );
 
+int ipc_finalize_families(const IPCResources *ipc);
 #endif

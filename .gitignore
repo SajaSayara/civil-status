@@ -33,3 +33,8 @@ output/*
 /test_child_failure
 
 /civil_status_test
+
+/test_finalize
+/civil_status_test
+*.d
+/test_config.txt

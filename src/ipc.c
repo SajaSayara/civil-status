@@ -1210,3 +1210,81 @@ int ipc_receive_request_safe(
         );
     }
 }
+
+// Finalize remaining families after all workers have exited
+int ipc_finalize_families(const IPCResources *ipc)
+{
+    if (!ipc || !ipc->shared)
+        return -1;
+
+    if (sem_lock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    SharedState *shared = ipc->shared;
+    Family *families = ipc_get_families(ipc);
+
+    int result = 0;
+
+    if (shared->running) {
+        sem_unlock(ipc, SEM_STATE);
+        return -1;
+    }
+
+    // Check for unfinished registrations before reconciliation
+    for (size_t i = 0; i < shared->family_capacity; i++) {
+
+        if (families[i].state == FAMILY_IN_SERVICE) {
+
+            fprintf(stderr,
+                    "Unfinished registration: ticket %llu\n",
+                    (unsigned long long)families[i].ticket);
+
+            result = -1;
+        }
+    }
+
+    for (size_t i = 0; i < shared->family_capacity; i++) {
+
+        Family *family = &families[i];
+
+        FamilyState previous = family->state;
+
+        if (previous == FAMILY_FREE ||
+            previous == FAMILY_IN_SERVICE)
+            continue;
+
+        uint64_t ticket = family->ticket;
+
+        if (previous == FAMILY_WAITING)
+            family->state = FAMILY_REJECTED;
+
+        if (release_family_locked(
+                ipc, i, ticket) != 0) {
+
+            family->state = previous;
+            result = -1;
+            continue;
+        }
+
+        if (previous == FAMILY_WAITING) {
+
+            shared->waiting_families--;
+            shared->cancelled_requests++;
+        }
+    }
+
+    for (int i = 0; i < shared->num_counters; i++) {
+
+        if (shared->counters[i].state != COUNTER_BUSY) {
+
+            shared->counters[i].state = COUNTER_STOPPED;
+            shared->counters[i].current_ticket = 0;
+            shared->counters[i].pid = 0;
+        }
+    }
+
+    if (sem_unlock(ipc, SEM_STATE) != 0)
+        return -1;
+
+    return result;
+}
