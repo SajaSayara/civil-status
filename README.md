@@ -63,6 +63,7 @@ and process supervision for the simulation.
 - Linux or WSL
 - GCC
 - GNU Make
+- Python 3 (integration tests only)
 - System V IPC support
 
 ## Build
@@ -73,9 +74,13 @@ and process supervision for the simulation.
 
     make test
 
-## Run Supervisor with Mock Workers
+## Run real generator and counters (headless)
 
     make run
+
+## Run Supervisor with Mock Workers
+
+    make run-mock
 
 ## Configuration
 
@@ -115,11 +120,11 @@ separately from unhappy families.
 
 ## Integration Interfaces
 
-Other team members should implement:
+Worker entry points:
 
-- run_generator()
-- run_counter()
-- run_graphics()
+- run_generator(): implemented by Member 2.
+- run_counter(): implemented by Member 3.
+- run_graphics(): temporary headless stub; Member 4 supplies the OpenGL worker.
 
 Function signatures are defined in include/workers.h.
 
@@ -182,15 +187,59 @@ The test suite covers:
 
 ## Integration Status
 
-Member 1 infrastructure is implemented.
+Member 1 infrastructure and Members 2–3 workers are integrated.
+Mock workers remain exclusively for the original core tests and run-mock.
+The real build uses a temporary graphics stub; OpenGL integration remains
+Member 4's responsibility.
 
-Mock workers are provided exclusively for testing
-the supervisor and process manager.
+## Members 2–3: implementation and testing
 
-Actual family generation, baby registration, and
-graphics must be integrated with the other members'
-implementations.
+- `src/generator.c`: Poisson/exponential or uniform interarrival delays,
+  weighted/range family sizes, valid random records, shared-memory publication
+  and request delivery through the core IPC API.
+- `src/worker_utils.c`: independent random seeds and interruptible delays.
+- `src/counter.c`: receives FIFO queue messages, atomically claims families,
+  invokes registration, rests for the configured interval, and returns to IDLE.
+- `src/validation.c`: validates family fields, gender-specific name indices,
+  IDs, calendar dates (including leap years), and time fields.
+- `src/registration.c`: simulates service per baby, allocates unique IDs
+  under SEM_STATE, writes the family, and updates counts after successful storage.
+- `src/storage.c`: creates output directories, resets the output once per run,
+  serializes file appends under SEM_FILE and rolls back recoverable write errors.
 
-Full overload testing, registration file consistency,
-and partial registration recovery remain integration
-tasks.
+Run the original ten suites and worker tests with `make test`. Run just the
+new unit and end-to-end tests with `make test-workers`. Python 3 is used only
+for the end-to-end tests, not the C simulation itself. Run `make run` for the
+configured simulation, or `make run CONFIG=config.demo.txt` for a short demo.
+The output file is reset at the start of each run: copy it first to keep results.
+Use a separate output path for every simultaneous simulation instance, and
+never use the input dataset paths as output paths.
+
+Output is tab-separated text, one baby per line (no header): registration ID,
+family ticket, counter ID, first name, last name, gender, ISO birth date,
+birth time, father ID, mother ID, hospital. File order is completion order,
+not necessarily numeric ID order. Siblings share the ticket, parent IDs,
+last name, birth date and hospital.
+
+### Integration decisions and limits
+
+- The generator produces valid dates, rather than day zero or impossible dates;
+  invalid dates are explicitly tested. A family with any invalid baby is rejected.
+- A family is committed as a batch after simulating service for all babies.
+  Shutdown before commit cancels the family; if writing has started, accounting
+  is completed. IDs are unique, but may have gaps on failed writes.
+- Existing supervisor timeout and atomic claim functions are reused. FIFO
+  message delivery is preserved; simultaneous counters can begin or finish in
+  a different order due to process scheduling. Full capacity backpressures arrivals.
+- Existing supervisor thresholds use >= and polling; simultaneous completions
+  can exceed the threshold before shutdown. No core process or IPC ABI changes.
+- Dataset loading accepts minimum counts and assumes an even first-name list
+  with male names in the first half and female names in the second half.
+- SEM_STATE and SEM_FILE are never held together. No sleep or file I/O under
+  SEM_STATE. Normal shutdown and recoverable write failures are handled;
+  atomic recovery from SIGKILL, power loss, failed rollback or blocked disk I/O
+  is not guaranteed. The core supervisor reports unfinished service as an error.
+- Member 4 can link a real graphics worker with, for example,
+  `make clean && make GRAPHICS_SRC=src/graphics.c GRAPHICS_LIBS="-lglut -lGL"`
+  (adjust sources/libraries for that implementation). Keep `workers.h` signatures
+  and shared state locking conventions. The integration tests expect the stub.
