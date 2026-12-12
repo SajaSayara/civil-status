@@ -15,7 +15,7 @@ def run_case(label, overrides, expected, external=False):
         for key,value in settings.items():
             text,n=re.subn(rf'(?m)^{key}=.*$',f'{key}={value}',text); assert n==1,key
         conf=root/'config.txt'; conf.write_text(text)
-        p=subprocess.Popen([str(ROOT/'civil_status'),str(conf)],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+        p=subprocess.Popen([str(ROOT/'civil_status_headless'),str(conf)],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
         try:
             if external: time.sleep(1.2); p.send_signal(signal.SIGINT)
             log,_=p.communicate(timeout=18)
