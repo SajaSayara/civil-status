@@ -226,7 +226,8 @@ static void fill_family(const Config *config,
 
     BirthDate date = random_date(config, invalid);
 
-    int base_seconds = rand_range(0, 24 * 3600 - 1);
+    // Time of day of the previous sibling; each next sibling is born later
+    int seconds = rand_range(0, 24 * 3600 - 1);
 
     for (int i = 0; i < count; i++) {
 
@@ -248,11 +249,10 @@ static void fill_family(const Config *config,
 
         babies[i].birth_date = date;
 
-        // Multiple births: a few minutes apart, never past midnight
-        int seconds = base_seconds;
-
+        // Multiple births: 1 to 15 minutes after the previous sibling
+        // (the gaps accumulate), never past midnight
         if (i > 0)
-            seconds += i * rand_range(60, 900);
+            seconds += rand_range(60, 900);
 
         if (seconds > 24 * 3600 - 1)
             seconds = 24 * 3600 - 1;
