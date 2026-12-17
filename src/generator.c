@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <math.h>
 #include <stdio.h>
+#include <time.h>
 
 double generate_arrival_delay(const Config *c)
 {
@@ -37,17 +38,56 @@ void generate_family_data(const Config *c, const DataSet *d,
     f->last_name_index = random_index(d->last_names.count);
     f->hospital_index = random_index(d->hospitals.count);
     /* Siblings share the birth date and family information. */
-    int year = random_between(c->min_birth_year, c->max_birth_year);
-    int month = random_between(1, 12);
-    int day = random_between(1, days_in_month(month, year));
+    struct tm first_date = {
+        .tm_year = c->min_birth_year - 1900,
+        .tm_mon = 0,
+        .tm_mday = 1
+    };
+
+    struct tm last_date = {
+        .tm_year = c->max_birth_year - 1900,
+        .tm_mon = 11,
+        .tm_mday = 31,
+        .tm_hour = 23,
+        .tm_min = 59,
+        .tm_sec = 59
+    };
+
+    time_t earliest = timegm(&first_date);
+    time_t latest = timegm(&last_date);
+
+    latest -= (time_t)(count - 1) * c->birth_gap_max_sec;
+
+    time_t birth_timestamp = earliest +
+        random_between(0, (int)(latest - earliest));
+
     for (int i = 0; i < count; ++i) {
         Baby *b = &babies[i];
         b->registration_id = 0;
         b->gender = random_between(0, 1) ? 'M' : 'F';
         b->first_name_index = b->gender == 'M' ? random_index(d->male_count) :
             d->male_count + random_index(d->female_count);
-        b->birth_date = (BirthDate){day, month, year};
-        b->birth_time = (BirthTime){random_between(0,23), random_between(0,59), random_between(0,59)};
+        struct tm birth;
+        gmtime_r(&birth_timestamp, &birth);
+
+        b->birth_date = (BirthDate){
+            birth.tm_mday,
+            birth.tm_mon + 1,
+            birth.tm_year + 1900
+        };
+
+        b->birth_time = (BirthTime){
+            birth.tm_hour,
+            birth.tm_min,
+            birth.tm_sec
+        };
+
+        if (i + 1 < count) {
+            birth_timestamp += random_between(
+                c->birth_gap_min_sec,
+                c->birth_gap_max_sec
+            );
+        }
     }
 }
 

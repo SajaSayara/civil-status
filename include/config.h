@@ -76,6 +76,8 @@ typedef struct {
     int max_babies_per_counter;
 
     // Birth year range
+    int birth_gap_min_sec;
+    int birth_gap_max_sec;
     int min_birth_year;
     int max_birth_year;
 

@@ -69,6 +69,8 @@ static const ConfigField fields[] = {
     FIELD("MAX_UNHAPPY_FAMILIES", TYPE_INT, max_unhappy_families),
     FIELD("MAX_BABIES_PER_COUNTER", TYPE_INT, max_babies_per_counter),
 
+    FIELD("BIRTH_GAP_MIN_SEC", TYPE_INT, birth_gap_min_sec),
+    FIELD("BIRTH_GAP_MAX_SEC", TYPE_INT, birth_gap_max_sec),
     FIELD("MIN_BIRTH_YEAR", TYPE_INT, min_birth_year),
     FIELD("MAX_BIRTH_YEAR", TYPE_INT, max_birth_year),
 
@@ -484,12 +486,49 @@ int validate_config(const Config *c)
         return -1;
     }
 
+    if (c->birth_gap_min_sec < 0 ||
+        c->birth_gap_max_sec < c->birth_gap_min_sec) {
+        fprintf(stderr, "Invalid birth gap range.\n");
+        return -1;
+    }
+
     if (c->min_birth_year < 2026 ||
         c->max_birth_year > 2030 ||
         c->max_birth_year < c->min_birth_year) {
 
         fprintf(stderr, "Invalid birth year range.\n");
 
+        return -1;
+    }
+
+    size_t max_birth_count_for_gap = 0;
+
+    if (c->births_mode == BIRTHS_WEIGHTED) {
+        for (size_t i = 0; i < c->births_weights_count; ++i) {
+            if (c->births_weights[i] > 0)
+                max_birth_count_for_gap = i + 1;
+        }
+    } else {
+        max_birth_count_for_gap = c->max_babies;
+    }
+
+    long long available_days = 0;
+
+    for (int y = c->min_birth_year; y <= c->max_birth_year; ++y) {
+        int leap = (y % 4 == 0 &&
+                   (y % 100 != 0 || y % 400 == 0));
+
+        available_days += leap ? 366 : 365;
+    }
+
+    long long available_seconds = available_days * 86400LL;
+
+    long long maximum_birth_span =
+        (long long)(max_birth_count_for_gap - 1) *
+        c->birth_gap_max_sec;
+
+    if (maximum_birth_span >= available_seconds) {
+        fprintf(stderr, "Birth gaps exceed the configured year range.\n");
         return -1;
     }
 
@@ -645,7 +684,9 @@ int load_config(const char *filename, Config *config)
     // Check missing required configuration fields
     for (size_t i = 0; i < FIELD_COUNT; i++) {
 
-        if (is_required(config, fields[i].key) &&
+        if (strcmp(fields[i].key, "BIRTH_GAP_MIN_SEC") != 0 &&
+            strcmp(fields[i].key, "BIRTH_GAP_MAX_SEC") != 0 &&
+            is_required(config, fields[i].key) &&
             !seen[i]) {
 
             fprintf(stderr,
