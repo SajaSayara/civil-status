@@ -82,6 +82,12 @@ int main(int argc, char *argv[])
     s->registered_babies =
         config.max_registered_babies;
 
+    CHECK(supervisor_check_stop(&config, &ipc) == 0 &&
+          s->running == 1,
+          "Registered babies: equality does not stop simulation");
+
+    s->registered_babies++;
+
     CHECK(supervisor_check_stop(&config, &ipc) == 1 &&
           s->stop_reason == STOP_REGISTERED_LIMIT,
           "Registered babies limit");
@@ -92,6 +98,12 @@ int main(int argc, char *argv[])
     s->unhappy_families =
         config.max_unhappy_families;
 
+    CHECK(supervisor_check_stop(&config, &ipc) == 0 &&
+          s->running == 1,
+          "Unhappy families: equality does not stop simulation");
+
+    s->unhappy_families++;
+
     CHECK(supervisor_check_stop(&config, &ipc) == 1 &&
           s->stop_reason == STOP_UNHAPPY_LIMIT,
           "Unhappy families limit");
@@ -101,6 +113,12 @@ int main(int argc, char *argv[])
 
     s->counters[0].registered_babies =
         config.max_babies_per_counter;
+
+    CHECK(supervisor_check_stop(&config, &ipc) == 0 &&
+          s->running == 1,
+          "Individual counter: equality does not stop simulation");
+
+    s->counters[0].registered_babies++;
 
     CHECK(supervisor_check_stop(&config, &ipc) == 1 &&
           s->stop_reason == STOP_COUNTER_LIMIT,

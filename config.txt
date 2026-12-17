@@ -76,3 +76,6 @@ SHUTDOWN_GRACE_MS=2000
 # Multiple birth time gap in seconds
 BIRTH_GAP_MIN_SEC=0
 BIRTH_GAP_MAX_SEC=900
+
+# Generate random days from 0 to 31
+GENERATE_INVALID_BIRTH_DATES=1

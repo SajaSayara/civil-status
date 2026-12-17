@@ -11,6 +11,9 @@ def run_case(label, overrides, expected, external=False):
                       REST_MIN=0, REST_MAX=0, MAX_WAITING_TIME=20, MAX_SIMULATION_TIME=8,
                       MAX_REGISTERED_BABIES=1000, MAX_UNHAPPY_FAMILIES=1000,
                       MAX_BABIES_PER_COUNTER=1000, OUTPUT_FILE=str(output))
+        settings.update(GENERATE_INVALID_BIRTH_DATES=0,
+                        BIRTH_GAP_MIN_SEC=60,
+                        BIRTH_GAP_MAX_SEC=900)
         settings.update(overrides); text=BASE
         for key,value in settings.items():
             text,n=re.subn(rf'(?m)^{key}=.*$',f'{key}={value}',text); assert n==1,key
@@ -40,7 +43,11 @@ def run_case(label, overrides, expected, external=False):
             grouped[ticket].append(r); counts[int(counter)]+=1
         for group in grouped.values():
             assert len(group)==int(settings['MIN_BABIES'])
-            assert len({(r[2],r[4],r[6],r[8],r[9],r[10]) for r in group})==1
+            assert len({(r[2],r[4],r[8],r[9],r[10]) for r in group})==1
+            timestamps = [datetime.datetime.fromisoformat(r[6]+'T'+r[7]) for r in group]
+            for a, b in zip(timestamps, timestamps[1:]):
+                gap = (b-a).total_seconds()
+                assert int(settings['BIRTH_GAP_MIN_SEC']) <= gap <= int(settings['BIRTH_GAP_MAX_SEC']), gap
         assert len(grouped)==stat('Happy families') and stat('Waiting families')==0
         assert stat('Arrived families')==sum(stat(x) for x in ('Happy families','Unhappy families','Rejected families','Failed requests','Cancelled requests'))
         per_counter=re.findall(r'Counter (\d+)\nRegistered babies: (\d+)',summary)

@@ -12,6 +12,7 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     Config c = {0}; DataSet d = {0}; IPCResources ipc;
     assert(load_config(argv[1], &c) == 0 && load_data(&c, &d) == 0);
+    c.generate_invalid_birth_dates = 0;
     worker_seed_random();
     Config sample = c;
     sample.arrival_mode = ARRIVAL_UNIFORM; sample.arrival_min = .2; sample.arrival_max = .5;
@@ -24,6 +25,28 @@ int main(int argc, char **argv) {
         assert(validate_family(&sample,&d,&f,b,4));
         b[0].birth_date.day = 0; assert(!validate_family(&sample,&d,&f,b,4));
     }
+    sample.generate_invalid_birth_dates = 1;
+    int valid_dates = 0, invalid_dates = 0;
+
+    for (int i = 0; i < 1000; ++i) {
+        Family f = {0};
+        Baby b[4] = {0};
+
+        generate_family_data(&sample, &d, &f, b, 2);
+
+        if (validate_family(&sample, &d, &f, b, 4))
+            valid_dates++;
+        else
+            invalid_dates++;
+    }
+
+    assert(valid_dates > 0 && invalid_dates > 0);
+
+    printf("[PASS] Random date validation: %d valid, %d invalid\n",
+           valid_dates, invalid_dates);
+
+    sample.generate_invalid_birth_dates = 0;
+
     double weights[] = {0,100,0}; sample.births_mode = BIRTHS_WEIGHTED;
     sample.births_weights = weights; sample.births_weights_count = 3;
     for (int i=0;i<100;i++) assert(generate_baby_count(&sample)==2);

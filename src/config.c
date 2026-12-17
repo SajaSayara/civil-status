@@ -69,6 +69,7 @@ static const ConfigField fields[] = {
     FIELD("MAX_UNHAPPY_FAMILIES", TYPE_INT, max_unhappy_families),
     FIELD("MAX_BABIES_PER_COUNTER", TYPE_INT, max_babies_per_counter),
 
+    FIELD("GENERATE_INVALID_BIRTH_DATES", TYPE_INT, generate_invalid_birth_dates),
     FIELD("BIRTH_GAP_MIN_SEC", TYPE_INT, birth_gap_min_sec),
     FIELD("BIRTH_GAP_MAX_SEC", TYPE_INT, birth_gap_max_sec),
     FIELD("MIN_BIRTH_YEAR", TYPE_INT, min_birth_year),
@@ -486,6 +487,12 @@ int validate_config(const Config *c)
         return -1;
     }
 
+    if (c->generate_invalid_birth_dates != 0 &&
+        c->generate_invalid_birth_dates != 1) {
+        fprintf(stderr, "Invalid birth date generation mode.\n");
+        return -1;
+    }
+
     if (c->birth_gap_min_sec < 0 ||
         c->birth_gap_max_sec < c->birth_gap_min_sec) {
         fprintf(stderr, "Invalid birth gap range.\n");
@@ -684,7 +691,8 @@ int load_config(const char *filename, Config *config)
     // Check missing required configuration fields
     for (size_t i = 0; i < FIELD_COUNT; i++) {
 
-        if (strcmp(fields[i].key, "BIRTH_GAP_MIN_SEC") != 0 &&
+        if (strcmp(fields[i].key, "GENERATE_INVALID_BIRTH_DATES") != 0 &&
+            strcmp(fields[i].key, "BIRTH_GAP_MIN_SEC") != 0 &&
             strcmp(fields[i].key, "BIRTH_GAP_MAX_SEC") != 0 &&
             is_required(config, fields[i].key) &&
             !seen[i]) {

@@ -108,17 +108,17 @@ int supervisor_check_stop(
 
         reason = STOP_EXTERNAL;
 
-    } else if (elapsed >=
+    } else if (elapsed >
                config->max_simulation_time) {
 
         reason = STOP_TIME_LIMIT;
 
-    } else if (shared->registered_babies >=
+    } else if (shared->registered_babies >
                (uint64_t)config->max_registered_babies) {
 
         reason = STOP_REGISTERED_LIMIT;
 
-    } else if (shared->unhappy_families >=
+    } else if (shared->unhappy_families >
                (uint64_t)config->max_unhappy_families) {
 
         reason = STOP_UNHAPPY_LIMIT;
@@ -129,7 +129,7 @@ int supervisor_check_stop(
              i < shared->num_counters;
              i++) {
 
-            if (shared->counters[i].registered_babies >=
+            if (shared->counters[i].registered_babies >
                 (uint64_t)config->max_babies_per_counter) {
 
                 reason = STOP_COUNTER_LIMIT;

@@ -37,7 +37,7 @@ void generate_family_data(const Config *c, const DataSet *d,
     while (f->mother_id == f->father_id);
     f->last_name_index = random_index(d->last_names.count);
     f->hospital_index = random_index(d->hospitals.count);
-    /* Siblings share the birth date and family information. */
+    /* Siblings share family information and related birth timestamps. */
     struct tm first_date = {
         .tm_year = c->min_birth_year - 1900,
         .tm_mon = 0,
@@ -61,6 +61,29 @@ void generate_family_data(const Config *c, const DataSet *d,
     time_t birth_timestamp = earliest +
         random_between(0, (int)(latest - earliest));
 
+    int invalid_submitted_date = 0;
+    BirthDate submitted_date = {0};
+
+    if (c->generate_invalid_birth_dates) {
+        struct tm candidate;
+        gmtime_r(&birth_timestamp, &candidate);
+
+        int year = candidate.tm_year + 1900;
+        int month = candidate.tm_mon + 1;
+        int day = random_between(0, 31);
+
+        if (day < 1 || day > days_in_month(month, year)) {
+            invalid_submitted_date = 1;
+            submitted_date = (BirthDate){day, month, year};
+        } else {
+            candidate.tm_mday = day;
+            time_t adjusted = timegm(&candidate);
+
+            if (adjusted >= earliest && adjusted <= latest)
+                birth_timestamp = adjusted;
+        }
+    }
+
     for (int i = 0; i < count; ++i) {
         Baby *b = &babies[i];
         b->registration_id = 0;
@@ -75,6 +98,9 @@ void generate_family_data(const Config *c, const DataSet *d,
             birth.tm_mon + 1,
             birth.tm_year + 1900
         };
+
+        if (i == 0 && invalid_submitted_date)
+            b->birth_date = submitted_date;
 
         b->birth_time = (BirthTime){
             birth.tm_hour,
