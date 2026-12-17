@@ -38,3 +38,5 @@ output/*
 /civil_status_test
 *.d
 /test_config.txt
+
+/test_workers

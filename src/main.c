@@ -1,14 +1,16 @@
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 #include <errno.h>
+#include <unistd.h>
 
 #include "config.h"
 #include "data.h"
 #include "ipc.h"
 #include "process.h"
 #include "supervisor.h"
+#include "summary.h"
+#include "settings.h"
 
 // Supervisor polling delay
 static void polling_delay(int milliseconds)
@@ -37,11 +39,39 @@ static int run_supervisor(
             );
         }
 
-        // Detect unexpected child termination
+        // Check termination before monitoring workers
+        int stopped =
+            supervisor_check_stop(config, ipc);
+
+        if (stopped < 0)
+            return -1;
+
+        if (stopped == 1)
+            return 0;
+
+        // Detect unexpected worker termination
         int child_status =
             monitor_workers(manager);
 
         if (child_status != 0) {
+
+            // Recheck for concurrent shutdown
+            if (child_status > 0) {
+
+                if (sem_lock(ipc, SEM_STATE) != 0)
+                    return -1;
+
+                int running = ipc->shared->running;
+
+                StopReason reason =
+                    ipc->shared->stop_reason;
+
+                if (sem_unlock(ipc, SEM_STATE) != 0)
+                    return -1;
+
+                if (!running && reason != STOP_ERROR)
+                    return 0;
+            }
 
             supervisor_request_stop(
                 ipc, STOP_ERROR
@@ -66,8 +96,8 @@ static int run_supervisor(
             return -1;
         }
 
-        // Check simulation termination conditions
-        int stopped =
+        // Check termination after updating statistics
+        stopped =
             supervisor_check_stop(config, ipc);
 
         if (stopped < 0)
@@ -98,6 +128,10 @@ int main(int argc, char *argv[])
     DataSet data = {0};
     IPCResources ipc;
     ProcessManager manager = {0};
+    FinalSummary final_summary = {0};
+
+    int summary_ready = 0;
+    int simulation_started = 0;
 
     int config_loaded = 0;
     int data_loaded = 0;
@@ -120,7 +154,24 @@ int main(int argc, char *argv[])
 
     config_loaded = 1;
 
-    print_config(&config);
+int settings_result = showSettings(&config);
+
+if (settings_result <= 0) {
+
+    result = settings_result == 0
+        ? EXIT_SUCCESS
+        : EXIT_FAILURE;
+
+    goto cleanup;
+}
+
+if (supervisor_stop_requested()) {
+
+    result = EXIT_SUCCESS;
+    goto cleanup;
+}
+
+print_config(&config);
 
     // Load input datasets
     if (load_data(&config, &data) != 0)
@@ -185,6 +236,7 @@ int main(int argc, char *argv[])
     }
 
     printf("\nSimulation started successfully.\n");
+    simulation_started = 1;
 
     printf("Child processes: %zu\n",
            manager.count);
@@ -256,9 +308,19 @@ cleanup:
         }
 
         if (ipc.shared->stop_reason == STOP_ERROR)
-            result = EXIT_FAILURE;
+    result = EXIT_FAILURE;
 
-        ipc_cleanup(&ipc);
+if (simulation_started &&
+    captureFinalSummary(
+        &final_summary,
+        ipc.shared,
+        result == EXIT_SUCCESS
+    ) == 0) {
+
+    summary_ready = 1;
+}
+
+ipc_cleanup(&ipc);
 
         printf("IPC cleanup completed.\n");
     }
@@ -274,6 +336,36 @@ cleanup:
     printf("\nSimulation exit status: %s\n",
            result == EXIT_SUCCESS ?
            "SUCCESS" : "FAILURE");
+fflush(stdout);
 
-    return result;
+int restart = 0;
+
+if (summary_ready &&
+    !supervisor_stop_requested()) {
+
+    restart = showFinalSummary(
+        &final_summary
+    );
+}
+
+freeFinalSummary(&final_summary);
+
+if (restart == 1 &&
+    result == EXIT_SUCCESS &&
+    !supervisor_stop_requested()) {
+
+    printf(
+        "\n[Supervisor] Restarting simulation...\n"
+    );
+
+    fflush(NULL);
+
+    execvp(argv[0], argv);
+
+    perror("Simulation restart failed");
+
+    return EXIT_FAILURE;
+}
+
+return result;
 }

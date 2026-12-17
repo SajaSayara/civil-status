@@ -134,12 +134,13 @@ int load_data(const Config *config, DataSet *data)
         goto error;
 
     // Validate the instructor-provided datasets
-    if (data->first_names.count != 200 ||
-        data->last_names.count != 100 ||
-        data->hospitals.count != 20) {
+    if (data->first_names.count < 200 ||
+        data->first_names.count % 2 != 0 ||
+        data->last_names.count < 100 ||
+        data->hospitals.count < 20) {
 
         fprintf(stderr,
-                "Unexpected dataset sizes.\n");
+                "Expected at least 200 first names (equal gender halves), 100 last names and 20 hospitals.\n");
 
         goto error;
     }

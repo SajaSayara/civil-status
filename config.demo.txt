@@ -1,0 +1,75 @@
+# Short demonstration (12 seconds).
+
+# Civil Status Department Simulation
+
+# Registration counters
+NUM_COUNTERS=5
+
+# Arrival generation mode
+ARRIVAL_MODE=uniform
+
+# Poisson mode (families per minute)
+ARRIVAL_RATE=30
+
+# Uniform mode (seconds)
+ARRIVAL_MIN=0.4
+ARRIVAL_MAX=0.8
+
+# Baby count generation mode
+BIRTHS_MODE=weighted
+
+# Probability weights for 1, 2, 3, ... babies
+BIRTHS_WEIGHTS=90,8,1.5,0.5
+
+# Alternative range mode
+MIN_BABIES=1
+MAX_BABIES=4
+
+# Maximum waiting time (seconds)
+MAX_WAITING_TIME=20
+
+# Service time per baby (seconds)
+SERVICE_MIN=1
+SERVICE_MAX=2
+
+# Employee rest time (seconds)
+REST_MIN=0
+REST_MAX=1
+
+# Termination conditions
+MAX_SIMULATION_TIME=12
+MAX_REGISTERED_BABIES=100
+MAX_UNHAPPY_FAMILIES=15
+MAX_BABIES_PER_COUNTER=40
+
+# Birth year range
+MIN_BIRTH_YEAR=2026
+MAX_BIRTH_YEAR=2030
+
+# Input files
+FIRST_NAMES_FILE=data/first_name.txt
+LAST_NAMES_FILE=data/last_name.txt
+HOSPITALS_FILE=data/hospital.txt
+
+# Output file
+OUTPUT_FILE=output/demo/newly born.txt
+
+
+# Family capacity management
+CAPACITY_MODE=auto
+
+# Automatic capacity calculation
+CAPACITY_SAFETY_FACTOR=4
+CAPACITY_EXTRA=5
+
+# Alternative fixed capacity
+FAMILY_CAPACITY=100
+
+# Supervisor and IPC timing (milliseconds)
+SUPERVISOR_POLL_MS=100
+IPC_WAIT_TIMEOUT_MS=150
+MESSAGE_RETRY_DELAY_MS=20
+MESSAGE_SEND_TIMEOUT_MS=500
+
+# Graceful shutdown timeout (milliseconds)
+SHUTDOWN_GRACE_MS=2000
